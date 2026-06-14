@@ -1,0 +1,1207 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Fracas</title>
+<meta name="theme-color" content="#0B2A30">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Fracas">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#0B2A30;
+    --ink2:#0C282C;
+    --ice:#8FF3EE;
+    --ice-deep:#36A9B6;
+    --white:#EAFFFD;
+    --rose:#FF6FA5;
+    --mint:#5BE6A8;
+    --urgent:#FF5A52;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;overflow:hidden;background:var(--ink)}
+  body{
+    font-family:'Rajdhani','Trebuchet MS',sans-serif;
+    color:var(--white);
+    touch-action:none;
+    user-select:none;-webkit-user-select:none;
+    overscroll-behavior:none;
+  }
+  #game{display:block;position:fixed;inset:0;width:100%;height:100%}
+
+  #vignette{
+    position:fixed;inset:0;pointer-events:none;z-index:2;
+    background:radial-gradient(ellipse at 50% 44%, transparent 52%, rgba(2,10,12,.42) 100%);
+  }
+  /* voile rouge de tension quand le temps est critique */
+  #danger{
+    position:fixed;inset:0;pointer-events:none;z-index:3;opacity:0;
+    transition:opacity .25s ease;
+    background:radial-gradient(ellipse at 50% 50%, transparent 40%, rgba(255,60,52,.30) 100%);
+  }
+
+  /* ---------- HUD ---------- */
+  #hud{
+    position:fixed;top:max(14px, env(safe-area-inset-top));left:0;right:0;
+    text-align:center;z-index:4;pointer-events:none;
+    opacity:0;transition:opacity .4s ease;
+  }
+  #hud.visible{opacity:1}
+  #time{
+    font-size:60px;font-weight:700;letter-spacing:.02em;line-height:1;
+    color:var(--white);
+    text-shadow:0 0 26px rgba(143,243,238,.45);
+    font-variant-numeric:tabular-nums;
+    transition:color .25s ease, transform .12s ease;
+  }
+  #time.warn{color:#FFC861;text-shadow:0 0 26px rgba(255,200,97,.5)}
+  #time.crit{color:var(--urgent);text-shadow:0 0 30px rgba(255,90,82,.8)}
+  #time.beat{transform:scale(1.16)}
+  #timebarWrap{
+    width:min(260px,62%);height:5px;margin:9px auto 0;
+    background:rgba(143,243,238,.14);border-radius:3px;overflow:hidden;
+  }
+  #timebar{
+    height:100%;width:100%;border-radius:3px;
+    background:linear-gradient(90deg, var(--ice-deep), var(--ice), var(--white));
+    transition:width .12s linear, background .2s ease;
+  }
+  #timebar.crit{background:linear-gradient(90deg,#B23A33,var(--urgent))}
+  #timebar.gain{background:linear-gradient(90deg,var(--mint),#C9FFE6)}
+  #score{
+    margin-top:12px;font-size:30px;font-weight:600;letter-spacing:.06em;
+    color:rgba(234,255,253,.92);font-variant-numeric:tabular-nums;
+    transition:color .3s ease;
+  }
+  #score.record{color:var(--rose);text-shadow:0 0 18px rgba(255,111,165,.55)}
+  #combo{
+    margin-top:3px;font-size:20px;font-weight:700;letter-spacing:.14em;
+    color:var(--rose);text-shadow:0 0 16px rgba(255,111,165,.55);
+    opacity:0;transition:opacity .2s ease;
+  }
+  #combo.on{opacity:.95}
+
+  /* ---------- Bouton son ---------- */
+  #mute{
+    position:fixed;top:max(12px, env(safe-area-inset-top));right:13px;z-index:7;
+    width:42px;height:42px;border-radius:11px;
+    background:rgba(12,40,44,.6);border:1px solid rgba(143,243,238,.35);
+    color:var(--ice);font-size:17px;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;
+    font-family:Georgia,serif;
+    transition:border-color .2s;
+  }
+  #mute:focus-visible{outline:2px solid var(--ice);outline-offset:2px}
+
+  /* ---------- Écrans ---------- */
+  .screen{
+    position:fixed;inset:0;z-index:6;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    text-align:center;padding:26px;
+    background:rgba(4,16,18,.5);
+    backdrop-filter:blur(3px);
+    opacity:1;transition:opacity .4s ease;
+  }
+  .screen.hidden{opacity:0;pointer-events:none}
+
+  .mark{
+    font-size:30px;color:var(--ice);margin-bottom:8px;
+    text-shadow:0 0 22px rgba(143,243,238,.7);
+    animation:spin 9s linear infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg)}}
+  h1{
+    font-size:74px;font-weight:700;letter-spacing:.2em;text-indent:.2em;
+    color:var(--white);
+    text-shadow:0 0 30px rgba(143,243,238,.45), 0 4px 0 rgba(54,169,182,.25);
+  }
+  .rule{
+    width:130px;height:1px;margin:16px auto 18px;
+    background:linear-gradient(90deg, transparent, var(--ice) 30%, var(--ice) 70%, transparent);
+  }
+  .tagline{
+    font-size:23px;font-weight:500;color:var(--ice);
+    max-width:320px;line-height:1.4;letter-spacing:.02em;
+  }
+  .ctrl{
+    margin-top:20px;font-size:16px;font-weight:400;line-height:1.6;
+    color:rgba(234,255,253,.66);max-width:330px;letter-spacing:.01em;
+  }
+  .ctrl b{color:var(--rose);font-weight:600}
+  .hint{
+    margin-top:40px;font-size:14px;font-weight:600;letter-spacing:.28em;text-transform:uppercase;
+    color:var(--ice);animation:breathe 2.4s ease-in-out infinite;
+  }
+  @keyframes breathe{0%,100%{opacity:.45}50%{opacity:1}}
+  .best{margin-top:14px;font-size:16px;letter-spacing:.12em;color:rgba(234,255,253,.55)}
+
+  #over h2,#pause h2{
+    font-size:26px;font-weight:500;letter-spacing:.04em;color:var(--ice);
+  }
+  #finalScore{
+    font-size:88px;font-weight:700;line-height:1.04;margin-top:8px;
+    color:var(--white);text-shadow:0 0 34px rgba(143,243,238,.4);
+    font-variant-numeric:tabular-nums;
+  }
+  #newBest{
+    margin-top:6px;font-size:14px;font-weight:600;letter-spacing:.3em;text-transform:uppercase;
+    color:var(--rose);display:none;
+  }
+  #newBest.show{display:block;animation:breathe 2s ease-in-out infinite}
+  #overBest{margin-top:14px;font-size:16px;letter-spacing:.12em;color:rgba(234,255,253,.6)}
+
+  #replay{
+    margin-top:38px;padding:14px 50px;
+    font-family:'Rajdhani',sans-serif;font-weight:600;
+    font-size:18px;letter-spacing:.26em;text-transform:uppercase;text-indent:.26em;
+    color:var(--white);background:transparent;cursor:pointer;
+    border:1px solid var(--ice);border-radius:6px;
+    transition:background .25s, box-shadow .25s;
+  }
+  #replay:hover,#replay:focus-visible{
+    background:rgba(143,243,238,.12);
+    box-shadow:0 0 26px rgba(143,243,238,.25);
+    outline:none;
+  }
+
+  #share{
+    margin-top:16px;padding:11px 34px;
+    font-family:'Rajdhani',sans-serif;font-weight:600;
+    font-size:15px;letter-spacing:.18em;text-transform:uppercase;
+    color:var(--ice);background:transparent;cursor:pointer;
+    border:1px solid rgba(143,243,238,.4);border-radius:6px;
+    transition:background .25s, border-color .25s;
+  }
+  #share:hover,#share:focus-visible{background:rgba(143,243,238,.1);border-color:var(--ice);outline:none}
+  #shareMsg{
+    margin-top:12px;font-size:13px;letter-spacing:.08em;
+    color:var(--mint);min-height:16px;opacity:0;transition:opacity .2s ease;
+  }
+  #shareMsg.show{opacity:1}
+
+  @media (max-height:600px){
+    h1{font-size:52px}
+    #time{font-size:48px}
+    #finalScore{font-size:64px}
+    .hint{margin-top:24px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .hint,#newBest.show,.mark{animation:none}
+  }
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+<div id="vignette"></div>
+<div id="danger"></div>
+
+<div id="hud">
+  <div id="time">28.0</div>
+  <div id="timebarWrap"><div id="timebar"></div></div>
+  <div id="score">0</div>
+  <div id="combo"></div>
+</div>
+
+<button id="mute" aria-label="Couper le son">♪</button>
+
+<!-- Écran titre -->
+<div id="menu" class="screen">
+  <div class="mark">◆</div>
+  <h1>FRACAS</h1>
+  <div class="rule"></div>
+  <p class="tagline">Brise le cristal.<br>Le temps ne t'attend pas.</p>
+  <p class="ctrl">Frappe le <b>cœur lumineux</b> d'un amas&nbsp;: il vole en éclats et te rend du temps. Plus tu enchaînes <b>vite</b>, plus tu gagnes de temps.<br><span style="color:#FF5A52">⚠ Ne touche jamais un amas rouge</span> — il brise ta cadence et te coûte du temps.</p>
+  <div class="hint">Touche pour commencer</div>
+  <div class="best" id="menuBest"></div>
+</div>
+
+<!-- Écran de fin -->
+<div id="over" class="screen hidden">
+  <h2>Le temps s'est figé…</h2>
+  <div id="finalScore">0</div>
+  <div id="newBest">◆ Nouveau record ◆</div>
+  <div id="overBest"></div>
+  <button id="replay">Rejouer</button>
+  <button id="share">Partager mon score</button>
+  <div id="shareMsg"></div>
+</div>
+
+<!-- Écran de pause -->
+<div id="pause" class="screen hidden">
+  <h2>En pause</h2>
+  <div class="hint">Touche pour reprendre</div>
+</div>
+
+<script>
+'use strict';
+
+/* ============================================================
+   FRACAS — frappe le cristal, bats le chrono
+   Un marteau, des amas de cristal, un compte à rebours.
+   Cœur d'amas = explosion totale + temps gagné.
+   Éclat ordinaire = quelques voisins, aucun temps.
+   Palette : encre #06181A · glace #8FF3EE · rose #FF6FA5 · menthe #5BE6A8
+   ============================================================ */
+
+// ---------- Constantes d'équilibrage ----------
+const BASE_POINTS           = 10;    // points par cristal (× combo)
+const TIME_PER_CORE_CRYSTAL = 0.16;  // base de temps par cristal (faible : il faut la vitesse pour la débloquer)
+const CHAIN_MAX             = 3;      // cristaux cassés par un coup hors-cœur (le touché inclus)
+const COMBO_WINDOW          = 0.9;    // fenêtre serrée : la cadence ne tient QUE si tu frappes vite
+const COMBO_MAX             = 8;      // plafond du multiplicateur
+const START_TIME            = 13;     // chrono de départ (s)
+const TIME_MAX              = 16;     // plafond serré : aucun matelas possible
+const DRAIN_BASE            = 1.1;    // le chrono perd 1,1 s par seconde au départ…
+const DRAIN_RAMP            = 0.016;  // …+ accélération forte avec le temps de jeu
+const DRAIN_CAP             = 2.2;    // accélération max (drain ≤ 3,3 s/s en fin de partie)
+const HAMMER_COOLDOWN       = 0.08;   // cadence rapide assumée : on veut taper vite
+const CORE_HIT_EASY         = 2.2;    // tolérance de visée du cœur en début de partie (accessible)
+const CORE_HIT_HARD         = 1.1;    // …qui se resserre fortement en fin de partie (précision exigée)
+const HIT_MULT              = 1.35;   // rayon de tolérance d'un éclat ordinaire
+const TRAP_PENALTY          = 4;      // secondes perdues si tu frappes un amas piégé (rouge)
+const TRAP_TTL              = 4.5;    // durée de vie d'un amas piégé avant qu'il s'efface seul
+
+// couleurs (rendu canvas)
+const C_ICE='#8FF3EE', C_ICE_DEEP='#36A9B6', C_WHITE='#EAFFFD', C_ROSE='#FF6FA5', C_MINT='#5BE6A8';
+
+// ---------- Canvas ----------
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+
+function resize(){
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width  = Math.floor(W * DPR);
+  canvas.height = Math.floor(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+window.addEventListener('resize', resize);
+
+// ---------- Éléments UI ----------
+const ui = {
+  hud:        document.getElementById('hud'),
+  time:       document.getElementById('time'),
+  timebar:    document.getElementById('timebar'),
+  score:      document.getElementById('score'),
+  combo:      document.getElementById('combo'),
+  danger:     document.getElementById('danger'),
+  menu:       document.getElementById('menu'),
+  menuBest:   document.getElementById('menuBest'),
+  over:       document.getElementById('over'),
+  finalScore: document.getElementById('finalScore'),
+  newBest:    document.getElementById('newBest'),
+  overBest:   document.getElementById('overBest'),
+  replay:     document.getElementById('replay'),
+  share:      document.getElementById('share'),
+  shareMsg:   document.getElementById('shareMsg'),
+  pause:      document.getElementById('pause'),
+  mute:       document.getElementById('mute'),
+};
+
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ---------- Persistance du record ----------
+let best = 0;
+async function loadBest(){
+  try{
+    if (window.storage){
+      const r = await window.storage.get('fracas-best');
+      if (r && r.value) return parseInt(r.value, 10) || 0;
+    }
+  }catch(e){}
+  try{
+    if (typeof localStorage !== 'undefined'){
+      const v = localStorage.getItem('fracas-best');
+      if (v) return parseInt(v, 10) || 0;
+    }
+  }catch(e){}
+  return 0;
+}
+async function saveBest(v){
+  try{ if (window.storage){ await window.storage.set('fracas-best', String(v)); return; } }catch(e){}
+  try{ if (typeof localStorage !== 'undefined') localStorage.setItem('fracas-best', String(v)); }catch(e){}
+}
+
+// ---------- Audio (Web Audio, sons synthétisés) ----------
+let audioCtx = null, master = null, muted = false;
+const VOLUMES = [
+  { label: '♪',  v: 1,    name: 'normal' },
+  { label: '♪+', v: 1.7,  name: 'fort' },
+  { label: '♪−', v: 0.45, name: 'bas' },
+  { label: '∅',  v: 0,    name: 'coupé' },
+];
+let volLevel = 0;
+function initAudio(){
+  if (audioCtx || muted) return;
+  try{
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    master = audioCtx.createGain();
+    master.gain.value = VOLUMES[volLevel].v;
+    master.connect(audioCtx.destination);
+  }catch(e){}
+}
+function tone(freq, dur, type, vol, when){
+  if (!audioCtx || muted) return;
+  const t = audioCtx.currentTime + (when || 0);
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(master);
+  o.start(t); o.stop(t + dur + 0.05);
+}
+// bris de cristal : éclat de bruit haute fréquence + tintements cristallins
+function playShatter(n){
+  if (!audioCtx || muted) return;
+  const t = audioCtx.currentTime, sr = audioCtx.sampleRate;
+  const dur = 0.13 + Math.min(n, 9) * 0.012;
+  const buf = audioCtx.createBuffer(1, Math.floor(sr * dur), sr);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 2.2);
+  const src = audioCtx.createBufferSource(); src.buffer = buf;
+  const hp = audioCtx.createBiquadFilter(); hp.type = 'highpass';
+  hp.frequency.value = 1500 - Math.min(n, 9) * 75;
+  const g = audioCtx.createGain();
+  g.gain.setValueAtTime(0.17, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(hp); hp.connect(g); g.connect(master); src.start(t);
+  const tings = 2 + Math.min(2, Math.floor(n / 3));
+  for (let i = 0; i < tings; i++){
+    tone(1800 + Math.random() * 2200, 0.11 + Math.random() * 0.1, 'sine', 0.05, i * 0.012);
+  }
+}
+// éclat ordinaire : clink sec, aigu et très bref — distinct du cœur, et léger pour ne pas fatiguer en rafale
+function playChip(n){
+  if (!audioCtx || muted) return;
+  const t = audioCtx.currentTime;
+  const pings = 1 + Math.min(2, Math.floor(n / 2));
+  for (let i = 0; i < pings; i++){
+    tone(2600 + Math.random() * 1400, 0.05 + Math.random() * 0.04, 'triangle', 0.05, i * 0.015);
+  }
+  const sr = audioCtx.sampleRate, dur = 0.04;
+  const buf = audioCtx.createBuffer(1, Math.floor(sr * dur), sr);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3);
+  const src = audioCtx.createBufferSource(); src.buffer = buf;
+  const hp = audioCtx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 3000;
+  const g = audioCtx.createGain(); g.gain.setValueAtTime(0.06, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(hp); hp.connect(g); g.connect(master); src.start(t);
+}
+// détonation d'un cœur : bris ample + corps grave + accord brillant
+function playCore(n){
+  if (!audioCtx || muted) return;
+  const t = audioCtx.currentTime;
+  playShatter(n + 3);
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(150, t);
+  o.frequency.exponentialRampToValueAtTime(48, t + 0.25);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.33, t + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.4);
+  o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.45);
+  [1568, 2093, 2637].forEach((f, i) => tone(f, 0.5, 'sine', 0.06, 0.02 + i * 0.015));
+}
+function playMiss(){ tone(120, 0.05, 'triangle', 0.045); }
+function playStart(){ tone(660, 0.18, 'sine', 0.07); tone(990, 0.22, 'sine', 0.06, 0.08); tone(1320, 0.3, 'sine', 0.05, 0.16); }
+function playOver(){
+  tone(420, 0.3, 'triangle', 0.12);
+  tone(120, 0.6, 'sine', 0.18, 0.04);
+  tone(70, 0.7, 'sine', 0.16, 0.07);
+}
+function playRecord(){
+  tone(880, 0.13, 'sine', 0.11);
+  tone(1175, 0.15, 'sine', 0.1, 0.09);
+  tone(1568, 0.3, 'sine', 0.09, 0.18);
+}
+function playTick(){ tone(1500, 0.025, 'square', 0.05); tone(2000, 0.02, 'square', 0.03, 0.012); }
+function playCombo(c){ tone(560 + c * 45, 0.08, 'sine', 0.045); }
+function buzz(p){ try{ if (navigator.vibrate) navigator.vibrate(p); }catch(e){} }
+
+// ---------- Ambiance : bourdon de tension lié au chrono ----------
+let amb = null, ambTick = 0;
+function startAmbient(){
+  if (!audioCtx || muted || amb) return;
+  const o1 = audioCtx.createOscillator(), o2 = audioCtx.createOscillator();
+  o1.type = 'triangle'; o2.type = 'triangle';
+  o1.frequency.value = 138; o2.frequency.value = 138.7;
+  const f = audioCtx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 520;
+  const g = audioCtx.createGain(); g.gain.value = 0.0001;
+  o1.connect(f); o2.connect(f); f.connect(g); g.connect(master);
+  o1.start(); o2.start();
+  amb = { o1, o2, g, f };
+}
+function stopAmbient(){
+  if (!amb || !audioCtx) return;
+  const a = amb; amb = null;
+  try{
+    const t = audioCtx.currentTime;
+    a.g.gain.cancelScheduledValues(t);
+    a.g.gain.setTargetAtTime(0.0001, t, 0.2);
+    a.o1.stop(t + 1); a.o2.stop(t + 1);
+  }catch(e){}
+}
+ui.mute.addEventListener('click', (e) => {
+  e.stopPropagation();
+  volLevel = (volLevel + 1) % VOLUMES.length;
+  const v = VOLUMES[volLevel];
+  muted = v.v === 0;
+  ui.mute.textContent = v.label;
+  ui.mute.setAttribute('aria-label', 'Volume : ' + v.name);
+  if (!muted) initAudio();
+  if (master) master.gain.setTargetAtTime(Math.max(v.v, 0.0001), audioCtx.currentTime, 0.05);
+  if (muted) stopAmbient();
+  else if (state === 'playing') startAmbient();
+});
+
+// ---------- État du jeu ----------
+let state = 'menu';            // menu | playing | ending | over | paused
+let score = 0, displayedScore = -1, lastScore = 0;
+let combo = 0, comboTimer = 0;
+let elapsed = 0;
+let timeLeft = START_TIME, displayedTime = -1;
+let spawnTimer = 0;
+let shake = 0, flash = 0, redFlash = 0;
+let tickTimer = 0, timeBeat = 0, timeGain = 0;
+let recordBeaten = false;
+let endingTimer = 0;
+
+let clusters = [];            // amas de cristal
+let particles = [];           // éclats projetés
+let rings = [];               // ondes de choc
+let texts = [];               // textes de score flottants
+let motes = [];               // poussière d'ambiance
+const hammer = { x: 0, y: 0, t: 0, active: false, cd: 0 };
+
+// ---------- Utilitaires ----------
+function dist(a, b){ return Math.hypot(a.x - b.x, a.y - b.y); }
+function roundRect(c, x, y, w, h, r){
+  c.beginPath();
+  c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r);
+  c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r);
+  c.arcTo(x, y, x + w, y, r);
+  c.closePath();
+}
+
+// ---------- Poussière d'ambiance ----------
+function makeMotes(){
+  motes = [];
+  const n = Math.floor((W * H) / 18000);
+  for (let i = 0; i < n; i++){
+    motes.push({ x: Math.random() * W, y: Math.random() * H, s: 0.5 + Math.random() * 1.3, p: 0.2 + Math.random() * 0.6, tw: Math.random() * Math.PI * 2 });
+  }
+}
+
+// ---------- Difficulté (montée progressive) ----------
+function ramp(){ return Math.min(elapsed / 90, 1); }           // 0 → 1 sur 1 min 30
+function maxClusters(){ return Math.round(4 + ramp() * 3); }   // 4 → 7 amas à l'écran
+function clusterSize(){
+  const lo = 4 + Math.round(ramp());
+  const hi = 7 + Math.round(ramp() * 2);
+  return lo + Math.floor(Math.random() * (hi - lo + 1));        // ~4-7 → 5-9
+}
+function trapChance(){ return Math.min(0.4, 0.05 + ramp() * 0.4); }  // part d'amas piégés, montante
+function coreHitMult(){ return CORE_HIT_EASY + (CORE_HIT_HARD - CORE_HIT_EASY) * ramp(); }  // précision croissante
+
+// ---------- Génération d'un cristal (polygone facetté) ----------
+function crystalVerts(r){
+  const n = 5 + Math.floor(Math.random() * 3);
+  const v = [];
+  for (let i = 0; i < n; i++){
+    const a = (i / n) * Math.PI * 2 + (Math.random() - 0.5) * 0.5;
+    const rr = r * (0.6 + Math.random() * 0.55);
+    v.push({ x: Math.cos(a) * rr, y: Math.sin(a) * rr });
+  }
+  return v;
+}
+
+// ---------- Apparition d'un amas ----------
+function spawnCluster(){
+  if (clusters.length >= maxClusters()) return;
+  const cnt = clusterSize();
+  const baseR = 12 + Math.random() * 6;
+  const spread = baseR * 0.6 + cnt * 5 + 12;
+  const marginX = spread + 16;
+  const topPad = Math.max(H * 0.20, 120);
+  const botPad = H * 0.07;
+  let cx = 0, cy = 0, ok = false;
+  for (let tries = 0; tries < 24; tries++){
+    cx = marginX + Math.random() * (W - 2 * marginX);
+    cy = topPad + Math.random() * (H - topPad - botPad);
+    ok = true;
+    for (const cl of clusters){
+      if (Math.hypot(cx - cl.cx, cy - cl.cy) < (spread + cl.spread) * 0.82){ ok = false; break; }
+    }
+    if (ok) break;
+  }
+  if (!ok) return;
+
+  const crystals = [];
+  for (let i = 0; i < cnt; i++){
+    let x = cx, y = cy;
+    if (i > 0){
+      for (let t = 0; t < 10; t++){
+        const a = Math.random() * Math.PI * 2;
+        const rr = spread * (0.28 + Math.random() * 0.72);
+        x = cx + Math.cos(a) * rr; y = cy + Math.sin(a) * rr;
+        let placed = true;
+        for (const c2 of crystals){ if (Math.hypot(x - c2.x, y - c2.y) < c2.r * 0.85){ placed = false; break; } }
+        if (placed) break;
+      }
+    }
+    const r = i === 0 ? baseR * 1.2 : baseR * (0.7 + Math.random() * 0.5);
+    crystals.push({
+      x, y, r, verts: crystalVerts(r),
+      rot: Math.random() * Math.PI * 2, vr: (Math.random() - 0.5) * 0.4,
+      isCore: i === 0, intact: true, glint: Math.random() * Math.PI * 2,
+    });
+  }
+  const dspeed = 14 + Math.random() * 12;
+  const dang = Math.random() * Math.PI * 2;
+  const trapCount = clusters.filter(c => c.trap).length;
+  const trap = trapCount < 2 && Math.random() < trapChance();
+  clusters.push({ cx, cy, spread, crystals, pulse: Math.random() * Math.PI * 2,
+    vx: Math.cos(dang) * dspeed, vy: Math.sin(dang) * dspeed,
+    trap, ttl: trap ? TRAP_TTL : 0 });
+}
+
+function removeCluster(cl){ const i = clusters.indexOf(cl); if (i >= 0) clusters.splice(i, 1); }
+
+// ---------- Effets ----------
+function shatterCrystal(c, isTrap){
+  const n = reducedMotion ? 3 : 6 + Math.floor(c.r / 3);
+  for (let i = 0; i < n; i++){
+    const a = Math.random() * Math.PI * 2;
+    const v = 60 + Math.random() * 190;
+    particles.push({
+      x: c.x, y: c.y,
+      vx: Math.cos(a) * v, vy: Math.sin(a) * v - 30,
+      r: 1.4 + Math.random() * c.r * 0.28,
+      life: 1, decay: 0.7 + Math.random() * 0.9,
+      rot: Math.random() * Math.PI * 2, vr: (Math.random() - 0.5) * 9,
+      trap: !!isTrap,
+    });
+  }
+}
+function addRing(x, y, r0, kind){ rings.push({ x, y, r: r0, life: 1, kind: kind || 'ice' }); }
+function addText(x, y, str, big, col){
+  texts.push({ x: Math.min(W - 46, Math.max(46, x)), y, str, life: 1, big: !!big, col: col || 'white' });
+}
+
+// ---------- Frappe ----------
+function strike(px, py){
+  if (state !== 'playing' || hammer.cd > 0) return;
+  hammer.cd = HAMMER_COOLDOWN;
+  hammer.x = px; hammer.y = py; hammer.t = 0; hammer.active = true;
+
+  // 1) le cœur d'un amas → détonation (tolérance qui se resserre avec le temps)
+  const chm = coreHitMult();
+  let bestCore = null, bestD = 1e9;
+  for (const cl of clusters){
+    const core = cl.crystals[0];
+    if (!core.intact) continue;
+    const d = Math.hypot(px - core.x, py - core.y);
+    if (d < core.r * chm && d < bestD){ bestD = d; bestCore = cl; }
+  }
+  if (bestCore){ if (bestCore.trap) triggerTrap(bestCore); else detonate(bestCore); return; }
+
+  // 2) un éclat ordinaire (jamais le cœur) → on n'en casse que quelques-uns
+  let bestC = null, bestCl = null; bestD = 1e9;
+  for (const cl of clusters){
+    for (const c of cl.crystals){
+      if (!c.intact || c.isCore) continue;
+      const d = Math.hypot(px - c.x, py - c.y);
+      if (d < c.r * HIT_MULT && d < bestD){ bestD = d; bestC = c; bestCl = cl; }
+    }
+  }
+  if (bestC){ if (bestCl.trap) triggerTrap(bestCl); else chip(bestCl, bestC); return; }
+
+  // 3) raté : coup dans le vide, le chrono continue de filer
+  miss(px, py);
+}
+
+function detonate(cl){
+  const cs = cl.crystals.filter(c => c.intact);
+  const n = cs.length;
+  for (const c of cs){ c.intact = false; shatterCrystal(c); }
+  combo = Math.min(COMBO_MAX, combo + 1); comboTimer = COMBO_WINDOW;
+  const pts = Math.round(n * BASE_POINTS * combo);
+  score += pts;
+  const tFactor = Math.min(1.2, combo * 0.16);   // la cadence débloque le temps : lent = quasi rien
+  const t = n * TIME_PER_CORE_CRYSTAL * tFactor;
+  timeLeft = Math.min(TIME_MAX, timeLeft + t);
+
+  addRing(cl.cx, cl.cy, 18, 'core');
+  flash = Math.min(0.6, 0.16 + n * 0.03);
+  if (!reducedMotion) shake = Math.min(14, 4 + n);
+  addText(cl.cx, cl.cy - 12, '+' + pts, true, 'rose');
+  addText(cl.cx, cl.cy + 12, '+' + t.toFixed(1) + 's', false, 'mint');
+  timeGain = 0.6; timeBeat = 1;
+  removeCluster(cl);
+  playCore(n);
+  if (combo >= 3) playCombo(combo);
+  buzz(reducedMotion ? 0 : [0, 16, 28]);
+  recordCheck();
+}
+
+function chip(cl, hitC){
+  const pool = cl.crystals.filter(c => c.intact && !c.isCore && c !== hitC);
+  pool.sort((a, b) => dist(a, hitC) - dist(b, hitC));
+  const set = [hitC, ...pool.slice(0, CHAIN_MAX - 1)];
+  for (const c of set){ c.intact = false; shatterCrystal(c); }
+  const n = set.length;
+  combo = Math.min(COMBO_MAX, combo + 1); comboTimer = COMBO_WINDOW;
+  const pts = Math.round(n * BASE_POINTS * combo);
+  score += pts;
+
+  addText(hitC.x, hitC.y - 8, '+' + pts, false, 'ice');
+  if (!reducedMotion) shake = Math.max(shake, 2);
+  playChip(n);
+  buzz(10);
+  if (cl.crystals.every(c => !c.intact)) removeCluster(cl);
+  recordCheck();
+}
+
+function miss(px, py){
+  playMiss();
+  combo = Math.max(0, combo - 2);      // l'imprécision casse le flux
+  if (!reducedMotion){
+    for (let i = 0; i < 3; i++){
+      const a = Math.random() * Math.PI * 2, v = 30 + Math.random() * 60;
+      particles.push({ x: px, y: py, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 20, r: 1 + Math.random() * 1.6, life: 1, decay: 1.6, rot: 0, vr: 0, dim: true });
+    }
+  }
+}
+
+// frappe d'un amas piégé : cadence brisée, gros malus de temps, peut tuer
+function triggerTrap(cl){
+  const cs = cl.crystals.filter(c => c.intact);
+  for (const c of cs){ c.intact = false; shatterCrystal(c, true); }
+  combo = 0; comboTimer = 0;                       // la cadence tombe net
+  timeLeft -= TRAP_PENALTY;
+  addRing(cl.cx, cl.cy, 20, 'trap');
+  addText(cl.cx, cl.cy - 12, '−' + TRAP_PENALTY + 's', true, 'trap');
+  flash = 0.7; redFlash = 0.8;
+  if (!reducedMotion) shake = 16;
+  removeCluster(cl);
+  playTrap();
+  buzz(reducedMotion ? 0 : [0, 55, 40, 55]);
+  if (timeLeft <= 0){ timeLeft = 0; endGame(); }
+}
+function playTrap(){
+  if (!audioCtx || muted) return;
+  const t = audioCtx.currentTime;
+  [70, 99].forEach(f => {
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = 'square';
+    o.frequency.setValueAtTime(f, t);
+    o.frequency.exponentialRampToValueAtTime(f * 0.55, t + 0.35);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.16, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.4);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.45);
+  });
+  const sr = audioCtx.sampleRate, dur = 0.3;
+  const buf = audioCtx.createBuffer(1, Math.floor(sr * dur), sr);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 1.5);
+  const src = audioCtx.createBufferSource(); src.buffer = buf;
+  const lp = audioCtx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 700;
+  const g2 = audioCtx.createGain(); g2.gain.setValueAtTime(0.18, t); g2.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(lp); lp.connect(g2); g2.connect(master); src.start(t);
+}
+
+function recordCheck(){
+  if (!recordBeaten && best > 0 && Math.floor(score) > best){
+    recordBeaten = true;
+    addText(W / 2, H * 0.32, 'RECORD !', true, 'white');
+    flash = Math.max(flash, 0.3);
+    ui.score.classList.add('record');
+    playRecord();
+    buzz(40);
+  }
+}
+
+// ---------- Déroulement ----------
+function startGame(){
+  clusters = []; particles = []; rings = []; texts = [];
+  score = 0; displayedScore = -1; combo = 0; comboTimer = 0;
+  elapsed = 0; timeLeft = START_TIME; displayedTime = -1;
+  spawnTimer = 0.15; shake = 0; flash = 0;
+  tickTimer = 0; timeBeat = 0; timeGain = 0;
+  recordBeaten = false;
+  hammer.cd = 0; hammer.active = false;
+  ui.score.classList.remove('record');
+  ui.danger.style.opacity = 0;
+  state = 'playing';
+  ui.menu.classList.add('hidden');
+  ui.over.classList.add('hidden');
+  ui.pause.classList.add('hidden');
+  ui.hud.classList.add('visible');
+  for (let i = 0; i < 4; i++) spawnCluster();   // écran déjà rempli dès le lancement
+  initAudio(); playStart(); startAmbient();
+}
+
+function endGame(){
+  state = 'ending';
+  endingTimer = 0;
+  for (const cl of clusters) for (const c of cl.crystals) if (c.intact) shatterCrystal(c);
+  clusters = [];
+  if (!reducedMotion) shake = 12;
+  flash = 0.4;
+  stopAmbient();
+  playOver();
+  buzz(180);
+  ui.hud.classList.remove('visible');
+  ui.danger.style.opacity = 0;
+}
+
+async function showOver(){
+  state = 'over';
+  const final = Math.floor(score);
+  lastScore = final;
+  ui.finalScore.textContent = final;
+  ui.shareMsg.classList.remove('show');
+  if (final > best){
+    best = final;
+    ui.newBest.classList.add('show');
+    ui.overBest.textContent = 'Record · ' + best;
+    await saveBest(best);
+  } else {
+    ui.newBest.classList.remove('show');
+    const diff = best - final;
+    ui.overBest.textContent = (best > 0 && diff > 0)
+      ? 'Record · ' + best + '  ·  à ' + diff + ' pts'
+      : 'Record · ' + best;
+  }
+  ui.over.classList.remove('hidden');
+}
+
+// ---------- Entrées ----------
+window.addEventListener('pointerdown', (e) => {
+  if (e.target.closest('button')) return;
+  initAudio();
+  if (state === 'menu'){
+    startGame();
+  } else if (state === 'paused'){
+    ui.pause.classList.add('hidden');
+    state = 'playing';
+    startAmbient();
+  } else if (state === 'playing'){
+    strike(e.clientX, e.clientY);
+  }
+});
+ui.replay.addEventListener('click', (e) => { e.stopPropagation(); startGame(); });
+ui.share.addEventListener('click', (e) => { e.stopPropagation(); shareScore(); });
+async function shareScore(){
+  const txt = "J'ai fait " + lastScore + " points à Fracas — tu fais mieux ?";
+  const url = location.href;
+  try{
+    if (navigator.share){ await navigator.share({ title: 'Fracas', text: txt, url }); return; }
+  }catch(e){ return; }   // partage annulé par l'utilisateur
+  try{ await navigator.clipboard.writeText(txt + ' ' + url); showShareMsg('Score copié dans le presse-papiers !'); return; }catch(e){}
+  try{ window.prompt('Copie ton score :', txt + ' ' + url); }catch(e){}
+}
+function showShareMsg(m){
+  ui.shareMsg.textContent = m;
+  ui.shareMsg.classList.add('show');
+  setTimeout(() => ui.shareMsg.classList.remove('show'), 2200);
+}
+
+window.addEventListener('keydown', (e) => {
+  if ((e.key === ' ' || e.key === 'Enter') && (state === 'menu' || state === 'over')){
+    initAudio(); startGame();
+  } else if (state === 'paused' && (e.key === ' ' || e.key === 'Enter')){
+    ui.pause.classList.add('hidden');
+    state = 'playing';
+    startAmbient();
+  }
+});
+
+// pause automatique : appel, notification, changement d'app, écran éteint
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && state === 'playing'){
+    state = 'paused';
+    ui.pause.classList.remove('hidden');
+    stopAmbient();
+  }
+});
+
+// ---------- Mise à jour ----------
+function update(dt){
+  // poussière de fond
+  const moteSpeed = state === 'playing' ? 10 : 7;
+  for (const m of motes){
+    m.y += moteSpeed * m.p * dt;
+    m.tw += dt * 1.6;
+    if (m.y > H + 4){ m.y = -4; m.x = Math.random() * W; }
+  }
+
+  // animation du marteau (indépendante de l'état)
+  if (hammer.cd > 0) hammer.cd -= dt;
+  if (hammer.active){ hammer.t += dt; if (hammer.t > 0.24) hammer.active = false; }
+
+  if (state === 'playing'){
+    elapsed += dt;
+
+    // le chrono fond, de plus en plus vite
+    const drain = DRAIN_BASE + Math.min(elapsed * DRAIN_RAMP, DRAIN_CAP);
+    timeLeft -= drain * dt;
+    if (timeLeft <= 0){ timeLeft = 0; endGame(); return; }
+
+    // ambiance liée à la tension
+    ambTick += dt;
+    if (amb && ambTick > 0.4){
+      ambTick = 0;
+      const low = timeLeft < 12 ? (1 - timeLeft / 12) : 0;
+      amb.g.gain.setTargetAtTime(0.02 + low * 0.12, audioCtx.currentTime, 0.3);
+      amb.f.frequency.setTargetAtTime(520 + low * 420, audioCtx.currentTime, 0.3);
+      const pitch = 138 * (1 + low * 0.12);
+      amb.o1.frequency.setTargetAtTime(pitch, audioCtx.currentTime, 0.3);
+      amb.o2.frequency.setTargetAtTime(pitch * 1.005, audioCtx.currentTime, 0.3);
+    }
+
+    // tic-tac d'urgence sous 5 s
+    if (timeLeft < 5){
+      tickTimer -= dt;
+      if (tickTimer <= 0){
+        playTick(); buzz(8);
+        tickTimer = 0.22 + timeLeft * 0.10;
+        timeBeat = Math.max(timeBeat, 0.7);
+      }
+    }
+
+    // apparition des amas (en maintenant un minimum de cibles)
+    spawnTimer -= dt;
+    if (spawnTimer <= 0){
+      spawnCluster();
+      const base = 0.5 - ramp() * 0.28;
+      spawnTimer = base * (0.7 + Math.random() * 0.6);
+    }
+    if (clusters.length < 3 && spawnTimer > 0.1) spawnTimer = 0.04;
+
+    // combo
+    if (comboTimer > 0){
+      comboTimer -= dt;
+      if (comboTimer <= 0) combo = 0;
+    }
+
+    // déplacement des amas : les cœurs deviennent des cibles mobiles, de plus en plus vite
+    const driftScale = 0.7 + ramp() * 2.4;
+    const topB = Math.max(H * 0.20, 120), botB = H * 0.07;
+    for (const cl of clusters){
+      cl.pulse += dt * 2.4;
+      const ox = cl.cx, oy = cl.cy;
+      let nx = cl.cx + cl.vx * driftScale * dt;
+      let ny = cl.cy + cl.vy * driftScale * dt;
+      const mx = cl.spread + 12;
+      if (nx < mx){ nx = mx; cl.vx = Math.abs(cl.vx); }
+      else if (nx > W - mx){ nx = W - mx; cl.vx = -Math.abs(cl.vx); }
+      if (ny < topB){ ny = topB; cl.vy = Math.abs(cl.vy); }
+      else if (ny > H - botB){ ny = H - botB; cl.vy = -Math.abs(cl.vy); }
+      const ddx = nx - ox, ddy = ny - oy;
+      cl.cx = nx; cl.cy = ny;
+      for (const c of cl.crystals){ c.x += ddx; c.y += ddy; c.rot += c.vr * dt; c.glint += dt * 1.8; }
+    }
+
+    // les amas piégés s'effacent seuls (pas de pénalité s'ils partent sans être touchés)
+    for (let i = clusters.length - 1; i >= 0; i--){
+      if (clusters[i].trap){ clusters[i].ttl -= dt; if (clusters[i].ttl <= 0) clusters.splice(i, 1); }
+    }
+  }
+
+  if (state === 'ending'){
+    endingTimer += dt;
+    if (endingTimer > 0.7) showOver();
+  }
+
+  // particules (éclats)
+  for (let i = particles.length - 1; i >= 0; i--){
+    const p = particles[i];
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    p.vy += 220 * dt;
+    p.rot += p.vr * dt;
+    p.life -= p.decay * dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+  // ondes
+  for (let i = rings.length - 1; i >= 0; i--){
+    const r = rings[i];
+    r.r += 260 * dt; r.life -= 1.8 * dt;
+    if (r.life <= 0) rings.splice(i, 1);
+  }
+  // textes
+  for (let i = texts.length - 1; i >= 0; i--){
+    const tx = texts[i];
+    tx.y -= 42 * dt; tx.life -= 0.8 * dt;
+    if (tx.life <= 0) texts.splice(i, 1);
+  }
+
+  shake = Math.max(0, shake - dt * 26);
+  flash = Math.max(0, flash - dt * 1.6);
+  redFlash = Math.max(0, redFlash - dt * 1.5);
+  timeBeat = Math.max(0, timeBeat - dt * 4);
+  timeGain = Math.max(0, timeGain - dt * 2.2);
+
+  // ---------- HUD ----------
+  const s = Math.floor(score);
+  if (s !== displayedScore){ displayedScore = s; ui.score.textContent = s; }
+
+  const tShown = Math.max(0, timeLeft);
+  const tStr = tShown.toFixed(1);
+  if (tStr !== displayedTime){ displayedTime = tStr; ui.time.textContent = tStr; }
+  const crit = timeLeft < 4, warn = timeLeft < 8;
+  ui.time.classList.toggle('crit', crit && state === 'playing');
+  ui.time.classList.toggle('warn', warn && !crit && state === 'playing');
+  ui.time.classList.toggle('beat', timeBeat > 0.35);
+  ui.timebar.style.width = Math.min(100, (timeLeft / TIME_MAX) * 100) + '%';
+  ui.timebar.classList.toggle('crit', crit && state === 'playing');
+  ui.timebar.classList.toggle('gain', timeGain > 0.1);
+  let dOp = (state === 'playing' && crit) ? (0.5 + Math.sin(elapsed * 12) * 0.25) : 0;
+  dOp = Math.max(dOp, redFlash);
+  ui.danger.style.opacity = dOp.toFixed(2);
+
+  if (combo >= 2 && state === 'playing'){
+    ui.combo.textContent = '×' + combo;
+    ui.combo.classList.add('on');
+  } else {
+    ui.combo.classList.remove('on');
+  }
+}
+
+// ---------- Rendu ----------
+function drawCrystal(c, cl){
+  const pulse = cl.pulse, trap = cl.trap;
+  ctx.save();
+  ctx.translate(c.x, c.y);
+  ctx.rotate(c.rot);
+
+  // corps de verre : dégradé translucide
+  ctx.beginPath();
+  ctx.moveTo(c.verts[0].x, c.verts[0].y);
+  for (let i = 1; i < c.verts.length; i++) ctx.lineTo(c.verts[i].x, c.verts[i].y);
+  ctx.closePath();
+
+  const grad = ctx.createLinearGradient(-c.r, -c.r, c.r, c.r);
+  if (trap){
+    grad.addColorStop(0, 'rgba(60,12,16,0.9)');
+    grad.addColorStop(0.55, 'rgba(120,22,30,0.6)');
+    grad.addColorStop(1, 'rgba(40,8,12,0.5)');
+  } else if (c.isCore){
+    grad.addColorStop(0, 'rgba(255,255,255,0.92)');
+    grad.addColorStop(0.5, 'rgba(184,255,250,0.78)');
+    grad.addColorStop(1, 'rgba(143,243,238,0.55)');
+  } else {
+    grad.addColorStop(0, 'rgba(178,246,242,0.55)');
+    grad.addColorStop(0.6, 'rgba(110,212,214,0.32)');
+    grad.addColorStop(1, 'rgba(54,169,182,0.22)');
+  }
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = trap ? 'rgba(255,90,82,0.9)' : (c.isCore ? 'rgba(234,255,253,0.95)' : 'rgba(143,243,238,0.7)');
+  ctx.stroke();
+
+  // facette spéculaire
+  ctx.beginPath();
+  ctx.moveTo(c.verts[0].x * 0.4, c.verts[0].y * 0.4);
+  ctx.lineTo(c.verts[1].x * 0.7, c.verts[1].y * 0.7);
+  ctx.lineTo(0, 0);
+  ctx.closePath();
+  ctx.fillStyle = trap
+    ? 'rgba(255,120,110,' + (0.12 + Math.sin(c.glint) * 0.08).toFixed(3) + ')'
+    : 'rgba(255,255,255,' + (0.18 + Math.sin(c.glint) * 0.12).toFixed(3) + ')';
+  ctx.fill();
+
+  ctx.restore();
+
+  // halo + anneau pulsant du cœur
+  if (c.isCore){
+    const ph = 0.5 + Math.sin(pulse) * 0.5;
+    const gr = c.r * (1.9 + ph * 0.7);
+    const halo = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, gr);
+    if (trap){
+      const blink = cl.ttl < 1.4 ? (0.5 + Math.sin(pulse * 5) * 0.5) : 1;  // clignote avant de partir
+      halo.addColorStop(0, 'rgba(255,120,100,' + (0.5 * blink).toFixed(3) + ')');
+      halo.addColorStop(0.45, 'rgba(255,60,52,0.28)');
+      halo.addColorStop(1, 'rgba(255,60,52,0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath(); ctx.arc(c.x, c.y, gr, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, c.r + 7 + ph * 4, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255,90,82,' + ((0.4 + ph * 0.4) * blink).toFixed(3) + ')';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    } else {
+      halo.addColorStop(0, 'rgba(255,255,255,' + (0.5 + ph * 0.25).toFixed(3) + ')');
+      halo.addColorStop(0.45, 'rgba(255,111,165,0.22)');
+      halo.addColorStop(1, 'rgba(143,243,238,0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath(); ctx.arc(c.x, c.y, gr, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, c.r + 7 + ph * 4, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255,111,165,' + (0.3 + ph * 0.35).toFixed(3) + ')';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    }
+  }
+}
+
+function drawHammer(){
+  if (!hammer.active) return;
+  const p = Math.min(1, hammer.t / 0.24);
+  const swing = p < 0.4 ? (-0.85 + (p / 0.4) * 1.05) : (0.2 - ((p - 0.4) / 0.6) * 0.2);
+  const alpha = 1 - Math.max(0, (p - 0.5) / 0.5);
+  ctx.save();
+  ctx.translate(hammer.x, hammer.y);
+  ctx.rotate(swing);
+  ctx.globalAlpha = alpha;
+  ctx.strokeStyle = 'rgba(234,255,253,' + (0.9 * alpha).toFixed(3) + ')';
+  ctx.lineWidth = 4; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -46); ctx.stroke();
+  ctx.fillStyle = 'rgba(143,243,238,' + (0.95 * alpha).toFixed(3) + ')';
+  roundRect(ctx, -17, -58, 34, 18, 4); ctx.fill();
+  ctx.strokeStyle = 'rgba(234,255,253,' + (0.7 * alpha).toFixed(3) + ')';
+  ctx.lineWidth = 1.4; ctx.stroke();
+  ctx.restore();
+  ctx.globalAlpha = 1;
+
+  // étincelle d'impact au tout début de la frappe
+  if (p < 0.35){
+    const ia = (1 - p / 0.35);
+    ctx.strokeStyle = 'rgba(255,255,255,' + (ia * 0.8).toFixed(3) + ')';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 5; i++){
+      const a = (i / 5) * Math.PI * 2 + p;
+      const r1 = 4, r2 = 4 + ia * 22;
+      ctx.beginPath();
+      ctx.moveTo(hammer.x + Math.cos(a) * r1, hammer.y + Math.sin(a) * r1);
+      ctx.lineTo(hammer.x + Math.cos(a) * r2, hammer.y + Math.sin(a) * r2);
+      ctx.stroke();
+    }
+  }
+}
+
+function draw(){
+  // fond : encre profonde
+  const bg = ctx.createRadialGradient(W / 2, H * 0.4, 0, W / 2, H * 0.4, Math.max(W, H) * 0.85);
+  bg.addColorStop(0, '#1A4C56');
+  bg.addColorStop(1, '#0B2D34');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.save();
+  if (shake > 0){
+    ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+  }
+
+  // poussière
+  for (const m of motes){
+    const a = 0.16 + 0.30 * m.p + Math.sin(m.tw) * 0.1;
+    ctx.fillStyle = 'rgba(143,243,238,' + Math.max(0, a).toFixed(3) + ')';
+    ctx.fillRect(m.x, m.y, m.s, m.s);
+  }
+
+  // ondes de choc
+  for (const r of rings){
+    ctx.beginPath();
+    ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
+    const col = r.kind === 'core' ? '255,111,165' : (r.kind === 'trap' ? '255,90,82' : '143,243,238');
+    ctx.strokeStyle = 'rgba(' + col + ',' + (r.life * 0.6).toFixed(3) + ')';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  // amas de cristal
+  for (const cl of clusters){
+    for (const c of cl.crystals){ if (c.intact) drawCrystal(c, cl); }
+  }
+
+  // éclats projetés
+  for (const p of particles){
+    const al = Math.max(0, p.life);
+    if (p.dim){
+      ctx.fillStyle = 'rgba(150,180,190,' + al.toFixed(3) + ')';
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      const pc = p.trap ? (p.life > 0.5 ? '255,140,120' : '220,60,52') : (p.life > 0.5 ? '234,255,253' : '143,243,238');
+      ctx.fillStyle = 'rgba(' + pc + ',' + al.toFixed(3) + ')';
+      ctx.beginPath();
+      ctx.moveTo(0, -p.r);
+      ctx.lineTo(p.r * 0.8, p.r * 0.6);
+      ctx.lineTo(-p.r * 0.8, p.r * 0.6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  drawHammer();
+
+  // textes flottants
+  ctx.textAlign = 'center';
+  for (const tx of texts){
+    const al = Math.max(0, tx.life);
+    ctx.font = tx.big ? "700 28px 'Rajdhani', sans-serif" : "600 19px 'Rajdhani', sans-serif";
+    let rgb = '234,255,253';
+    if (tx.col === 'rose') rgb = '255,111,165';
+    else if (tx.col === 'mint') rgb = '91,230,168';
+    else if (tx.col === 'ice') rgb = '143,243,238';
+    else if (tx.col === 'trap') rgb = '255,90,82';
+    ctx.fillStyle = 'rgba(' + rgb + ',' + al.toFixed(3) + ')';
+    ctx.fillText(tx.str, tx.x, tx.y);
+  }
+
+  ctx.restore();
+
+  // flash plein écran
+  if (flash > 0){
+    ctx.fillStyle = 'rgba(220,255,252,' + (flash * 0.3).toFixed(3) + ')';
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
+// ---------- Boucle ----------
+let last = performance.now();
+function loop(now){
+  const dt = Math.min(0.033, (now - last) / 1000);
+  last = now;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+// ---------- Lancement ----------
+(async function init(){
+  resize();
+  makeMotes();
+  best = await loadBest();
+  ui.menuBest.textContent = best > 0 ? 'Record · ' + best : '';
+  requestAnimationFrame(loop);
+})();
+window.addEventListener('resize', makeMotes);
+
+// PWA : service worker pour le mode hors-ligne (ignoré hors déploiement)
+if ('serviceWorker' in navigator && location.protocol === 'https:'){
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
